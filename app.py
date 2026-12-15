@@ -30,9 +30,10 @@ MAX_OCR_PAGES = 30
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 150
 TOP_K = 6
+MAX_CHAT_CONTEXT_CHARS = 9000
 
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 
 SOURCES, CHAT, STUDIO = "📄 Sources", "💬 Chat", "✨ Studio"
 
@@ -385,6 +386,7 @@ def ask(text):
 
 def remove_doc(doc_id):
     st.session_state.docs.pop(doc_id, None)
+    st.session_state.index_sig = None
 
 
 def notify(level, msg):
@@ -655,10 +657,17 @@ CHAT_SYSTEM = (
 )
 
 
-def build_messages(question, history, hits):
-    ctx = "\n\n".join(f"[{n}] ({h['source']}, {h['loc']})\n{h['text']}" for n, h in enumerate(hits, 1))
+def build_messages(question, history, hits, max_chars=MAX_CHAT_CONTEXT_CHARS):
+    parts, total = [], 0
+    for n, h in enumerate(hits, 1):
+        block = f"[{n}] ({h['source']}, {h['loc']})\n{h['text']}"
+        if total + len(block) > max_chars and parts:
+            break
+        parts.append(block)
+        total += len(block)
+    ctx = "\n\n".join(parts)
     msgs = [{"role": "system", "content": CHAT_SYSTEM}]
-    msgs += [{"role": "role" if False else m["role"], "content": m["content"]} for m in history[-6:]]
+    msgs += [{"role": m["role"], "content": m["content"]} for m in history[-6:]]
     msgs.append({"role": "user", "content": f"SOURCES:\n{ctx}\n\nQUESTION: {question}"})
     return msgs
 
@@ -763,6 +772,10 @@ def fetch_drive(url):
     return f"{base}.{ext}", data, ext
 
 
+def file_ext(filename):
+    return filename.rsplit(".", 1)[-1].lower() if "." in filename else "txt"
+
+
 # --------------------------------------------------------------------------- #
 # Views
 # --------------------------------------------------------------------------- #
@@ -808,7 +821,7 @@ def view_sources():
         "On a phone, tap Browse files and choose Drive from the picker to use files from Google Drive."
     )
     if files:
-        process_items([(f.name, f.getvalue(), f.name.rsplit(".", 1)[-1].lower()) for f in files])
+        process_items([(f.name, f.getvalue(), file_ext(f.name)) for f in files])
 
     with st.expander("➕ Google Drive, paste text or website"):
         t1, t2, t3 = st.tabs(["Google Drive", "Paste text", "Website"])
