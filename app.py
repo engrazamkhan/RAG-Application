@@ -33,7 +33,7 @@ CHUNK_OVERLAP = 150
 TOP_K = 6
 
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 SOURCES, CHAT, STUDIO = "📄 Sources", "💬 Chat", "✨ Studio"
 
