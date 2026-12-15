@@ -68,7 +68,7 @@ CSS = """
 
 :root{
   color-scheme:light only;
-  --bg:#000; --surface:#ffffff; --line:#333333; --ink:#fff; --muted:#bdc1c6;
+  --bg:#121212; --surface:#1e1e1e; --line:#333333; --ink:#fff; --muted:#bdc1c6;
   --accent:#0b57d0; --accent-soft:#d3e3fd; --accent-faint:#eef3fd; --radius:20px;
 }
 html{ color-scheme:light only; }
