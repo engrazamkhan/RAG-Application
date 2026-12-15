@@ -33,14 +33,15 @@ CHUNK_OVERLAP = 150
 TOP_K = 6
 
 EMBED_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
 SOURCES, CHAT, STUDIO = "📄 Sources", "💬 Chat", "✨ Studio"
 
 ICONS = {
+    "drive": "☁️",
     "pdf": "📕", "docx": "📘", "pptx": "📙", "xlsx": "📗", "txt": "📄", "md": "📄",
     "csv": "📊", "png": "🖼️", "jpg": "🖼️", "jpeg": "🖼️", "webp": "🖼️",
-    "web": "🌐", "paste": "📝", "photo": "📷",
+    "web": "🌐", "paste": "📝",
 }
 
 STUDIO_PROMPTS = {
@@ -66,16 +67,19 @@ CSS = """
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
 :root{
+  color-scheme:light only;
   --bg:#f8fafd; --surface:#ffffff; --line:#dde3ea; --ink:#1f1f1f; --muted:#5f6368;
   --accent:#0b57d0; --accent-soft:#d3e3fd; --accent-faint:#eef3fd; --radius:20px;
 }
+html{ color-scheme:light only; }
 html, body, .stApp, [class*="css"]{ font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
 .stApp{ background:var(--bg); color:var(--ink); }
 
 /* Remove all Streamlit chrome, including the sidebar and its toggle */
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"],
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
-[data-testid="collapsedControl"], header[data-testid="stHeader"]{ display:none !important; }
+[data-testid="collapsedControl"], header[data-testid="stHeader"],
+.stAppDeployButton, [data-testid="manageAppButton"], [class*="viewerBadge"]{ display:none !important; }
 
 .block-container{
   max-width:860px; padding:1rem 1.1rem calc(7.5rem + env(safe-area-inset-bottom));
@@ -317,7 +321,7 @@ def extract(ext, data):
         return extract_pptx(data)
     if ext == "xlsx":
         return extract_xlsx(data)
-    if ext in ("png", "jpg", "jpeg", "webp", "photo"):
+    if ext in ("png", "jpg", "jpeg", "webp"):
         return extract_image(data)
     return [(None, data.decode("utf-8", errors="ignore"))]  # txt, md, csv, web, paste
 
@@ -511,6 +515,58 @@ def fetch_url(url):
     return (title or urlparse(url).hostname), text
 
 
+
+def fetch_drive(url):
+    """Download a link-shared Google Drive file or a Google Doc/Sheet/Slide. Returns (name, bytes, ext)."""
+    import requests
+    host = (urlparse(url).hostname or "").lower()
+    if host not in ("drive.google.com", "docs.google.com"):
+        raise ValueError("That is not a Google Drive link.")
+    m = re.search(r"/d/([A-Za-z0-9_-]+)", url) or re.search(r"[?&]id=([A-Za-z0-9_-]+)", url)
+    if not m:
+        raise ValueError("Couldn't find a file ID in that link. Folder links are not supported.")
+    fid = m.group(1)
+
+    ext = None
+    if "/document/" in url:
+        dl, ext = f"https://docs.google.com/document/d/{fid}/export?format=docx", "docx"
+    elif "/spreadsheets/" in url:
+        dl, ext = f"https://docs.google.com/spreadsheets/d/{fid}/export?format=xlsx", "xlsx"
+    elif "/presentation/" in url:
+        dl, ext = f"https://docs.google.com/presentation/d/{fid}/export/pptx", "pptx"
+    else:
+        dl = f"https://drive.usercontent.google.com/download?id={fid}&export=download&confirm=t"
+
+    limit = MAX_TOTAL_MB * 1024 * 1024
+    r = requests.get(dl, timeout=60, stream=True, headers={"User-Agent": "Mozilla/5.0"})
+    if r.status_code in (401, 403, 404):
+        raise ValueError("Drive denied access. Set sharing to “Anyone with the link”.")
+    r.raise_for_status()
+    ctype = r.headers.get("Content-Type", "")
+    if ctype.startswith("text/html"):
+        raise ValueError("Drive returned a sign-in page. Set sharing to “Anyone with the link”.")
+
+    data = b""
+    for chunk in r.iter_content(1 << 20):
+        data += chunk
+        if len(data) > limit:
+            raise ValueError(f"File is larger than {MAX_TOTAL_MB} MB.")
+
+    name = None
+    cd = r.headers.get("Content-Disposition", "")
+    fm = re.search(r"filename\*=UTF-8''([^;]+)", cd) or re.search(r'filename="?([^";]+)"?', cd)
+    if fm:
+        from urllib.parse import unquote
+        name = unquote(fm.group(1))
+    if name and "." in name:
+        ext = ext or name.rsplit(".", 1)[-1].lower()
+    if not ext:
+        ext = "pdf" if data[:4] == b"%PDF" else None
+    if ext not in SUPPORTED_TYPES:
+        raise ValueError("Unsupported Drive file type. Use PDF, Word, PowerPoint, Excel, text or an image.")
+    base = (name.rsplit(".", 1)[0] if name else f"Drive file {fid[:6]}")
+    return f"{base}.{ext}", data, ext
+
 # --------------------------------------------------------------------------- #
 # Views
 # --------------------------------------------------------------------------- #
@@ -551,18 +607,35 @@ def view_sources():
         "Upload files", type=SUPPORTED_TYPES, accept_multiple_files=True,
         key=f"up_{ss.up_n}", label_visibility="collapsed",
     )
-    st.caption(f"PDF, Word, PowerPoint, Excel, text and images (OCR). Up to {MAX_TOTAL_MB} MB in total.")
+    st.caption(
+        f"PDF, Word, PowerPoint, Excel, text and images (OCR). Up to {MAX_TOTAL_MB} MB in total. "
+        "On a phone, tap Browse files and choose Drive from the picker to use files from Google Drive."
+    )
     if files:
         process_items([(f.name, f.getvalue(), f.name.rsplit(".", 1)[-1].lower()) for f in files])
 
-    with st.expander("➕ Paste text, add a link or scan with camera"):
-        t1, t2, t3 = st.tabs(["Paste text", "Website", "Camera"])
+    with st.expander("➕ Google Drive, paste text or website"):
+        t1, t2, t3 = st.tabs(["Google Drive", "Paste text", "Website"])
         with t1:
+            st.caption(
+                "Paste a Google Drive link. The file must be shared as “Anyone with the link”. "
+                "Google Docs, Sheets and Slides work too. For private files, use Browse files above "
+                "and pick Drive from the file picker."
+            )
+            durl = st.text_input("Drive link", key=f"dv_{ss.up_n}", placeholder="https://drive.google.com/file/d/…")
+            if st.button("Add from Drive", key=f"da_{ss.up_n}", width="stretch") and durl.strip():
+                try:
+                    with st.spinner("Downloading from Drive…"):
+                        dname, ddata, dext = fetch_drive(durl.strip())
+                    process_items([(dname, ddata, dext)])
+                except Exception as e:
+                    st.error(f"Couldn't add that Drive file: {e}")
+        with t2:
             title = st.text_input("Title (optional)", key=f"pt_{ss.up_n}")
             body = st.text_area("Text", height=140, key=f"pb_{ss.up_n}", placeholder="Paste notes, an article or anything else…")
             if st.button("Add text", key=f"pa_{ss.up_n}", width="stretch") and body.strip():
                 process_items([(title.strip() or "Pasted text", body.encode("utf-8"), "paste")])
-        with t2:
+        with t3:
             url = st.text_input("Link", key=f"ul_{ss.up_n}", placeholder="https://…")
             if st.button("Add link", key=f"ua_{ss.up_n}", width="stretch") and url.strip():
                 try:
@@ -571,10 +644,6 @@ def view_sources():
                     process_items([(page_title, page_text.encode("utf-8"), "web")])
                 except Exception as e:
                     st.error(f"Couldn't fetch that link: {e}")
-        with t3:
-            shot = st.camera_input("Take a photo of a page", key=f"cam_{ss.up_n}")
-            if shot:
-                process_items([(f"Photo {time.strftime('%H:%M:%S')}", shot.getvalue(), "photo")])
 
     docs = list(ss.docs.values())
     st.markdown(f'<div class="section-title">Your sources <span class="count">{len(docs)}</span></div>', unsafe_allow_html=True)
