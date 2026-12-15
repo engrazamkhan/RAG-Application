@@ -69,7 +69,7 @@ CSS = """
 :root{
   color-scheme:light only;
   --bg:#1a1a1a; --surface:#1a1a1a; --line:#333333; --ink:#fff; --muted:#bdc1c6;
-  --accent:#0b57d0; --accent-soft:#d3e3fd; --accent-faint:#eef3fd; --radius:20px;
+  --accent:#1a1a1a; --accent-soft:#1a1a1a; --accent-faint:#eef3fd; --radius:20px;
 }
 html{ color-scheme:light only; }
 html, body, .stApp, [class*="css"]{ font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
