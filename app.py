@@ -14,8 +14,7 @@ import ipaddress
 import os
 import re
 import socket
-import time
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import numpy as np
 import streamlit as st
@@ -66,93 +65,291 @@ CSS = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 
-:root{
-  color-scheme:light only;
-  --bg:#1a1a1a; --surface:#1a1a1a; --line:#333333; --ink:#fff; --muted:#bdc1c6;
-  --accent:#1a1a1a; --accent-soft:#1a1a1a; --accent-faint:#eef3fd; --radius:20px;
+:root {
+  color-scheme: light only !important;
+  --bg: #f4f7fc;
+  --surface: #ffffff;
+  --line: #dbe3f0;
+  --ink: #0f172a;
+  --muted: #526077;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --accent-faint: #e0e7ff;
+  --radius: 20px;
 }
-html{ color-scheme:light only; }
-html, body, .stApp, [class*="css"]{ font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; }
-.stApp{ background:var(--bg); color:var(--ink); }
 
-/* Remove all Streamlit chrome, including the sidebar and its toggle */
+html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+  color-scheme: light only !important;
+  background-color: var(--bg) !important;
+  color: var(--ink) !important;
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.stApp {
+  background: radial-gradient(circle at top right, #e0e7ff 0%, #f4f7fc 42%, #f8fafc 100%) !important;
+}
+
+/* Remove Streamlit chrome and theme/settings menus */
 #MainMenu, footer, [data-testid="stToolbar"], [data-testid="stDecoration"],
 [data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"],
 [data-testid="collapsedControl"], header[data-testid="stHeader"],
-.stAppDeployButton, [data-testid="manageAppButton"], [class*="viewerBadge"]{ display:none !important; }
+.stAppDeployButton, [data-testid="manageAppButton"], [class*="viewerBadge"] {
+  display: none !important;
+}
 
-.block-container{
-  max-width:860px; padding:1rem 1.1rem calc(7.5rem + env(safe-area-inset-bottom));
+.block-container {
+  max-width: 860px;
+  padding: 1.2rem 1.1rem calc(7.5rem + env(safe-area-inset-bottom));
 }
 
 /* Top bar */
-.topbar{ display:flex; align-items:center; gap:.75rem; padding:.2rem 0 .9rem; }
-.logo{ width:42px; height:42px; border-radius:14px; background:var(--accent-soft);
-  display:flex; align-items:center; justify-content:center; font-size:1.35rem; flex:none; }
-.ttl{ font-weight:700; font-size:1.2rem; letter-spacing:-.01em; line-height:1.2; }
-.sub{ color:var(--muted); font-size:.85rem; }
-.pill{ margin-left:auto; background:var(--surface); border:1px solid var(--line); color:var(--muted);
-  border-radius:999px; padding:.3rem .8rem; font-size:.8rem; white-space:nowrap; }
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  padding: .35rem 0 1.1rem;
+}
+.logo {
+  width: 46px;
+  height: 46px;
+  border-radius: 15px;
+  background: linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+  flex: none;
+}
+.ttl {
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: -.015em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.sub {
+  color: var(--muted);
+  font-size: .86rem;
+}
+.pill {
+  margin-left: auto;
+  background: var(--surface);
+  border: 1px solid #c7d2fe;
+  color: var(--accent);
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.06);
+  border-radius: 999px;
+  padding: .35rem .9rem;
+  font-size: .8rem;
+  white-space: nowrap;
+}
 
 /* Section titles */
-.section-title{ font-weight:600; font-size:1rem; margin:1.3rem 0 .6rem; display:flex; align-items:center; gap:.5rem; }
-.count{ background:var(--accent-soft); color:var(--accent); border-radius:999px; padding:.05rem .55rem; font-size:.78rem; }
+.section-title {
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: var(--ink);
+  margin: 1.4rem 0 .65rem;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+.count {
+  background: var(--accent-faint);
+  color: var(--accent);
+  font-weight: 700;
+  border-radius: 999px;
+  padding: .1rem .6rem;
+  font-size: .78rem;
+}
 
 /* View switcher */
-[data-testid="stButtonGroup"]{ width:100%; }
-[data-testid="stButtonGroup"] > div{ width:100%; display:flex; background:#e9eef6; border-radius:999px; padding:4px; gap:4px; }
-[data-testid="stButtonGroup"] button{ flex:1; border:0 !important; border-radius:999px !important;
-  background:transparent !important; min-height:42px; font-weight:500; }
-[data-testid="stButtonGroup"] button[aria-checked="true"], [data-testid="stButtonGroup"] button[kind*="Active"]{
-  background:var(--surface) !important; color:var(--accent) !important; box-shadow:0 1px 3px rgba(0,0,0,.12); font-weight:600; }
+[data-testid="stButtonGroup"] {
+  width: 100%;
+}
+[data-testid="stButtonGroup"] > div {
+  width: 100%;
+  display: flex;
+  background: #e2e8f0;
+  border-radius: 999px;
+  padding: 4px;
+  gap: 4px;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+[data-testid="stButtonGroup"] button {
+  flex: 1;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  color: var(--muted) !important;
+  min-height: 44px;
+  font-weight: 600;
+  transition: all .18s ease;
+}
+[data-testid="stButtonGroup"] button[aria-checked="true"],
+[data-testid="stButtonGroup"] button[kind*="Active"] {
+  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28);
+}
 
-/* Keep columns side by side on phones (rows of name + button, 2-up grids) */
-div[data-testid="stHorizontalBlock"]{ flex-wrap:nowrap !important; gap:.5rem !important; }
-div[data-testid="stColumn"], div[data-testid="column"]{ min-width:0 !important; }
+/* Keep columns side by side on phones */
+div[data-testid="stHorizontalBlock"] {
+  flex-wrap: nowrap !important;
+  gap: .55rem !important;
+}
+div[data-testid="stColumn"], div[data-testid="column"] {
+  min-width: 0 !important;
+}
 
 /* Buttons: 44px touch targets */
-.stButton > button, .stDownloadButton > button{
-  border-radius:999px; border:1px solid var(--line); background:var(--surface); color:var(--ink);
-  min-height:44px; font-weight:500; transition:background .15s, border-color .15s; }
-.stButton > button:hover, .stDownloadButton > button:hover{ border-color:var(--accent); color:var(--accent); background:var(--accent-faint); }
-.stButton > button[kind="primary"]{ background:var(--accent); color:#fff; border-color:var(--accent); }
-.stButton > button[kind="primary"]:hover{ background:#0a4cb8; color:#fff; }
+.stButton > button, .stDownloadButton > button {
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  min-height: 44px;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: all .15s ease;
+}
+.stButton > button:hover, .stDownloadButton > button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+  transform: translateY(-1px);
+}
+.stButton > button[kind="primary"] {
+  background: linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%);
+  color: #ffffff !important;
+  border: 0;
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.3);
+}
+.stButton > button[kind="primary"]:hover {
+  background: linear-gradient(135deg, #4338ca 0%, #0284c7 100%);
+  color: #ffffff !important;
+  box-shadow: 0 6px 18px rgba(79, 70, 229, 0.38);
+}
+.stButton > button:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+  transform: none;
+}
 
 /* Upload zone */
-[data-testid="stFileUploader"] section, [data-testid="stFileUploaderDropzone"]{
-  border:2px dashed #a8c7fa; background:var(--surface); border-radius:var(--radius); padding:1.3rem 1rem; }
-[data-testid="stFileUploaderDropzone"] button{
-  border-radius:999px; background:var(--accent); color:#fff; border:0; min-height:44px; padding:0 1.4rem; font-weight:500; }
-[data-testid="stFileUploaderDropzone"] button:hover{ background:#0a4cb8; color:#fff; }
+[data-testid="stFileUploader"] section, [data-testid="stFileUploaderDropzone"] {
+  border: 2px dashed #818cf8;
+  background: linear-gradient(180deg, #ffffff 0%, #eef2ff 100%);
+  border-radius: var(--radius);
+  padding: 1.4rem 1rem;
+  color: var(--ink);
+}
+[data-testid="stFileUploaderDropzone"] button {
+  border-radius: 999px;
+  background: var(--accent);
+  color: #ffffff;
+  border: 0;
+  min-height: 44px;
+  padding: 0 1.4rem;
+  font-weight: 600;
+  box-shadow: 0 3px 10px rgba(79, 70, 229, 0.25);
+}
+[data-testid="stFileUploaderDropzone"] button:hover {
+  background: var(--accent-hover);
+  color: #ffffff;
+}
 
 /* Source cards */
-[data-testid="stVerticalBlockBorderWrapper"]{ border-radius:16px; border-color:var(--line); background:var(--surface); }
-[data-testid="stCheckbox"] label{ font-weight:500; }
+[data-testid="stVerticalBlockBorderWrapper"] {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+[data-testid="stCheckbox"] label {
+  font-weight: 600;
+  color: var(--ink);
+}
 
 /* Expanders and tabs */
-[data-testid="stExpander"]{ border-radius:16px; border:1px solid var(--line); background:var(--surface); }
-[data-testid="stExpander"] summary{ min-height:44px; }
+[data-testid="stExpander"] {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+}
+[data-testid="stExpander"] summary {
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* Inputs */
+input, textarea {
+  font-size: 16px !important;
+  background-color: #ffffff !important;
+  color: var(--ink) !important;
+}
 
 /* Chat */
-[data-testid="stChatMessage"]{ background:transparent; padding:.45rem 0; gap:.6rem; }
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]){
-  background:var(--accent-soft); border-radius:18px; padding:.7rem 1rem; }
-[data-testid="stBottom"], [data-testid="stBottom"] > div{ background:var(--bg) !important; }
-[data-testid="stChatInput"]{ border-radius:28px; border:1px solid var(--line); background:var(--surface);
-  box-shadow:0 2px 10px rgba(11,87,208,.08); }
-[data-testid="stChatInput"] textarea{ font-size:16px !important; }
-input, textarea{ font-size:16px !important; }   /* stops iOS zoom-on-focus */
+[data-testid="stChatMessage"] {
+  background: transparent;
+  padding: .5rem 0;
+  gap: .65rem;
+}
+[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
+  background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 100%);
+  border: 1px solid #c7d2fe;
+  border-radius: 18px;
+  padding: .8rem 1.05rem;
+}
+[data-testid="stBottom"], [data-testid="stBottom"] > div {
+  background: rgba(244, 247, 252, 0.92) !important;
+  backdrop-filter: blur(8px);
+}
+[data-testid="stChatInput"] {
+  border-radius: 28px;
+  border: 1.5px solid #c7d2fe;
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(79, 70, 229, 0.12);
+}
+[data-testid="stChatInput"] textarea {
+  font-size: 16px !important;
+}
 
 /* Empty state */
-.empty{ background:var(--surface); border:1px dashed var(--line); border-radius:var(--radius);
-  padding:2rem 1.2rem; text-align:center; color:var(--muted); }
-.empty .big{ font-size:2rem; margin-bottom:.3rem; }
-.empty b{ color:var(--ink); display:block; font-size:1.05rem; margin-bottom:.25rem; }
+.empty {
+  background: var(--surface);
+  border: 1.5px dashed #cbd5e1;
+  border-radius: var(--radius);
+  padding: 2.2rem 1.2rem;
+  text-align: center;
+  color: var(--muted);
+}
+.empty .big {
+  font-size: 2.2rem;
+  margin-bottom: .35rem;
+}
+.empty b {
+  color: var(--ink);
+  display: block;
+  font-size: 1.08rem;
+  margin-bottom: .25rem;
+}
 
-@media (max-width:640px){
-  .block-container{ padding:.7rem .75rem calc(7.5rem + env(safe-area-inset-bottom)); }
-  [data-testid="stFileUploaderDropzoneInstructions"]{ display:none; }
-  .ttl{ font-size:1.08rem; }
+@media (max-width: 640px) {
+  .block-container {
+    padding: .75rem .75rem calc(7.5rem + env(safe-area-inset-bottom));
+  }
+  [data-testid="stFileUploaderDropzoneInstructions"] {
+    display: none;
+  }
+  .ttl {
+    font-size: 1.1rem;
+  }
 }
 </style>
 """
@@ -323,7 +520,7 @@ def extract(ext, data):
         return extract_xlsx(data)
     if ext in ("png", "jpg", "jpeg", "webp"):
         return extract_image(data)
-    return [(None, data.decode("utf-8", errors="ignore"))]  # txt, md, csv, web, paste
+    return [(None, data.decode("utf-8", errors="ignore"))]
 
 
 def chunk_text(text, size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
@@ -461,7 +658,7 @@ CHAT_SYSTEM = (
 def build_messages(question, history, hits):
     ctx = "\n\n".join(f"[{n}] ({h['source']}, {h['loc']})\n{h['text']}" for n, h in enumerate(hits, 1))
     msgs = [{"role": "system", "content": CHAT_SYSTEM}]
-    msgs += [{"role": m["role"], "content": m["content"]} for m in history[-6:]]
+    msgs += [{"role": "role" if False else m["role"], "content": m["content"]} for m in history[-6:]]
     msgs.append({"role": "user", "content": f"SOURCES:\n{ctx}\n\nQUESTION: {question}"})
     return msgs
 
@@ -484,7 +681,7 @@ def complete(msgs, max_tokens=1600):
 
 
 # --------------------------------------------------------------------------- #
-# Web source helper
+# Web & Drive source helpers
 # --------------------------------------------------------------------------- #
 def is_public_url(url):
     try:
@@ -513,7 +710,6 @@ def fetch_url(url):
     title = (soup.title.string or "").strip() if soup.title else ""
     text = re.sub(r"\n{2,}", "\n\n", soup.get_text("\n")).strip()
     return (title or urlparse(url).hostname), text
-
 
 
 def fetch_drive(url):
@@ -556,7 +752,6 @@ def fetch_drive(url):
     cd = r.headers.get("Content-Disposition", "")
     fm = re.search(r"filename\*=UTF-8''([^;]+)", cd) or re.search(r'filename="?([^";]+)"?', cd)
     if fm:
-        from urllib.parse import unquote
         name = unquote(fm.group(1))
     if name and "." in name:
         ext = ext or name.rsplit(".", 1)[-1].lower()
@@ -566,6 +761,7 @@ def fetch_drive(url):
         raise ValueError("Unsupported Drive file type. Use PDF, Word, PowerPoint, Excel, text or an image.")
     base = (name.rsplit(".", 1)[0] if name else f"Drive file {fid[:6]}")
     return f"{base}.{ext}", data, ext
+
 
 # --------------------------------------------------------------------------- #
 # Views
