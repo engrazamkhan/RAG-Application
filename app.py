@@ -1,4 +1,3 @@
-
 """
 PDF Intelligence - a NotebookLM-style RAG workspace (Streamlit).
 
@@ -310,7 +309,7 @@ input, textarea {
   color: var(--ink) !important;
 }
 
-/* Chat */
+/* Chat & generated text in black */
 [data-testid="stChatMessage"] {
   background: transparent;
   padding: .5rem 0;
@@ -321,6 +320,15 @@ input, textarea {
   border: 1px solid #c7d2fe;
   border-radius: 18px;
   padding: .8rem 1.05rem;
+}
+[data-testid="stChatMessage"],
+[data-testid="stChatMessage"] [data-testid="stMarkdownContainer"],
+[data-testid="stChatMessage"] p,
+[data-testid="stChatMessage"] li,
+[data-testid="stExpander"] [data-testid="stMarkdownContainer"],
+[data-testid="stExpander"] p,
+[data-testid="stExpander"] li {
+  color: #0f172a !important;
 }
 [data-testid="stBottom"], [data-testid="stBottom"] > div {
   background: rgba(244, 247, 252, 0.92) !important;
@@ -672,7 +680,13 @@ CHAT_SYSTEM = (
     "You are a careful research assistant. Answer using ONLY the numbered SOURCES provided. "
     "Cite sources inline like [1] or [2][3] right after the claim they support. "
     "If the sources do not contain the answer, say so plainly and do not guess. "
-    "Write in clear, concise Markdown."
+    "Write in clear, concise Markdown. Write all fractions in p/q slash form "
+    "(for example, r = a_2/a_1 or S_n = a * (1 - r^n)/(1 - r)) and avoid raw LaTeX commands like \\frac."
+)
+
+STUDIO_SYSTEM = (
+    "You write from the provided SOURCES only. Do not invent facts. Use clean Markdown. "
+    "Write all fractions in p/q slash form and avoid raw LaTeX commands like \\frac."
 )
 
 
@@ -972,7 +986,7 @@ def view_studio():
             with st.spinner(f"Creating {run.split(' ', 1)[1].lower()}…"):
                 ctx = sample_context()
                 text = complete([
-                    {"role": "system", "content": "You write from the provided SOURCES only. Do not invent facts. Use clean Markdown."},
+                    {"role": "system", "content": STUDIO_SYSTEM},
                     {"role": "user", "content": f"SOURCES:\n{ctx}\n\nTASK: {STUDIO_PROMPTS[run]}"},
                 ])
             ss.studio.insert(0, {"title": run, "text": text})
