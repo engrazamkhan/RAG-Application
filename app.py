@@ -5,7 +5,8 @@ Mobile-first: no sidebar. Three views (Sources / Chat / Studio) switched from a
 control at the top, so every action is reachable with one thumb on a phone.
 
 Stack: PyMuPDF + python-docx + python-pptx + openpyxl + Tesseract OCR (extraction),
-sentence-transformers (embeddings), FAISS (vector search), Groq (LLM).
+youtube-transcript-api (YouTube captions), sentence-transformers (embeddings),
+FAISS (vector search), Groq (LLM).
 """
 
 import hashlib
@@ -41,7 +42,7 @@ ICONS = {
     "drive": "☁️",
     "pdf": "📕", "docx": "📘", "pptx": "📙", "xlsx": "📗", "txt": "📄", "md": "📄",
     "csv": "📊", "png": "🖼️", "jpg": "🖼️", "jpeg": "🖼️", "webp": "🖼️",
-    "web": "🌐", "paste": "📝",
+    "web": "🌐", "youtube": "🎬", "paste": "📝",
 }
 
 STUDIO_PROMPTS = {
@@ -708,7 +709,7 @@ def complete(msgs, max_tokens=1600):
 
 
 # --------------------------------------------------------------------------- #
-# Web & Drive source helpers
+# Web, YouTube & Drive source helpers
 # --------------------------------------------------------------------------- #
 def is_public_url(url):
     try:
@@ -724,11 +725,47 @@ def is_public_url(url):
         return False
 
 
+def extract_youtube_id(url):
+    try:
+        p = urlparse(url)
+        host = (p.hostname or "").lower()
+        if host == "youtu.be":
+            vid = p.path.strip("/").split("/")[0]
+            return vid if re.fullmatch(r"[A-Za-z0-9_-]{6,}", vid) else None
+        if host in ("youtube.com", "www.youtube.com", "m.youtube.com"):
+            if p.path == "/watch":
+                m = re.search(r"[?&]v=([A-Za-z0-9_-]{6,})", url)
+                return m.group(1) if m else None
+            m = re.match(r"^/(?:live|shorts|embed)/([A-Za-z0-9_-]{6,})", p.path)
+            return m.group(1) if m else None
+    except Exception:
+        return None
+    return None
+
+
+def fetch_youtube_transcript(url):
+    vid = extract_youtube_id(url)
+    if not vid:
+        raise ValueError("Could not extract a valid YouTube video ID from that link.")
+    from youtube_transcript_api import YouTubeTranscriptApi
+    fetched = YouTubeTranscriptApi().fetch(vid)
+    lines = []
+    for item in fetched:
+        txt = (getattr(item, "text", None) or "").strip()
+        if txt:
+            lines.append(txt)
+    if not lines:
+        raise ValueError("No transcript captions were available for this YouTube video.")
+    return f"YouTube ({vid})", "\n".join(lines)
+
+
 def fetch_url(url):
     import requests
     from bs4 import BeautifulSoup
     if not is_public_url(url):
         raise ValueError("Enter a public http(s) link.")
+    if extract_youtube_id(url):
+        return fetch_youtube_transcript(url)
     r = requests.get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0 (PDF Intelligence)"})
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "html.parser")
@@ -841,8 +878,8 @@ def view_sources():
     if files:
         process_items([(f.name, f.getvalue(), file_ext(f.name)) for f in files])
 
-    with st.expander("➕ Google Drive, paste text or website"):
-        t1, t2, t3 = st.tabs(["Google Drive", "Paste text", "Website"])
+    with st.expander("➕ Google Drive, paste text or website / YouTube"):
+        t1, t2, t3 = st.tabs(["Google Drive", "Paste text", "Website / YouTube"])
         with t1:
             st.caption(
                 "Paste a Google Drive link. The file must be shared as “Anyone with the link”. "
@@ -863,12 +900,14 @@ def view_sources():
             if st.button("Add text", key=f"pa_{ss.up_n}", width="stretch") and body.strip():
                 process_items([(title.strip() or "Pasted text", body.encode("utf-8"), "paste")])
         with t3:
-            url = st.text_input("Link", key=f"ul_{ss.up_n}", placeholder="https://…")
+            url = st.text_input("Link", key=f"ul_{ss.up_n}", placeholder="https://… or https://www.youtube.com/watch?v=…")
             if st.button("Add link", key=f"ua_{ss.up_n}", width="stretch") and url.strip():
+                clean_url = url.strip()
+                is_yt = bool(extract_youtube_id(clean_url))
                 try:
-                    with st.spinner("Fetching page…"):
-                        page_title, page_text = fetch_url(url.strip())
-                    process_items([(page_title, page_text.encode("utf-8"), "web")])
+                    with st.spinner("Fetching transcript…" if is_yt else "Fetching page…"):
+                        page_title, page_text = fetch_url(clean_url)
+                    process_items([(page_title, page_text.encode("utf-8"), "youtube" if is_yt else "web")])
                 except Exception as e:
                     st.error(f"Couldn't fetch that link: {e}")
 
