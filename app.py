@@ -1,8 +1,4 @@
-YouTube blocks transcript requests from cloud hosting IPs (such as Streamlit Community Cloud), so removing the YouTube fetcher and keeping the **Website** tab for standard web pages is cleaner and avoids runtime errors on cloud hosts.
 
-### Updated `app.py`
-
-```python
 """
 PDF Intelligence - a NotebookLM-style RAG workspace (Streamlit).
 
