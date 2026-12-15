@@ -1,20 +1,16 @@
-
-# Save this file as  .streamlit/config.toml  in your repo
 [server]
 maxUploadSize = 80
 # If uploads from a phone fail with a 403 error, uncomment these two lines:
 # enableXsrfProtection = false
 # enableCORS = false
- 
+
 [client]
 toolbarMode = "minimal"
- 
+
 [theme]
-# Light only: with a fixed light theme, Streamlit ignores the phone's dark mode
 base = "light"
-primaryColor = "#0b57d0"
-backgroundColor = "#f8fafd"
+primaryColor = "#4f46e5"
+backgroundColor = "#f4f7fc"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#1f1f1f"
+textColor = "#0f172a"
 font = "sans serif"
- 
