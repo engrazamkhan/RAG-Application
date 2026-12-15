@@ -72,7 +72,7 @@ CSS = """
   --surface: #ffffff;
   --line: #dbe3f0;
   --ink: #0f172a;
-  --muted: #526077;
+  --muted: #334155;
   --accent: #4f46e5;
   --accent-hover: #4338ca;
   --accent-soft: #eef2ff;
@@ -178,21 +178,35 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stHeader"]
   border-radius: 999px;
   padding: 4px;
   gap: 4px;
-  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 [data-testid="stButtonGroup"] button {
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
   border: 0 !important;
   border-radius: 999px !important;
   background: transparent !important;
-  color: var(--muted) !important;
+  color: #0f172a !important;
   min-height: 44px;
+  padding: .45rem .6rem !important;
+  font-size: .92rem !important;
   font-weight: 600;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
   transition: all .18s ease;
+}
+[data-testid="stButtonGroup"] button p,
+[data-testid="stButtonGroup"] button span,
+[data-testid="stButtonGroup"] button div {
+  color: inherit !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 [data-testid="stButtonGroup"] button[aria-checked="true"],
 [data-testid="stButtonGroup"] button[kind*="Active"] {
-  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%) !important;
+  background: linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%) !important;
   color: #ffffff !important;
   box-shadow: 0 3px 10px rgba(79, 70, 229, 0.28);
 }
@@ -350,6 +364,10 @@ input, textarea {
   }
   .ttl {
     font-size: 1.1rem;
+  }
+  [data-testid="stButtonGroup"] button {
+    font-size: .82rem !important;
+    padding: .4rem .35rem !important;
   }
 }
 </style>
