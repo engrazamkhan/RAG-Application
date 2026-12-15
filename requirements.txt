@@ -1,3 +1,4 @@
+youtube-transcript-api
 streamlit>=1.50
 numpy
 faiss-cpu
